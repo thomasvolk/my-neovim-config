@@ -90,6 +90,10 @@ gg=G                         - autoformat the whole file
 "+                           - use system clipboard register for the next delete, yank, or put
 z=                           - see the spell check suggestions
 
+Markdown:
+
+<Leader> + m                 - toggle markview
+
 Search/Replace:
 
 :s/foo/bar/g                 - replace foo with bar in the current line
