@@ -139,12 +139,44 @@ return {
     vim.lsp.enable("rust_analyzer")
 
     -- javascript / typescript
+    -- TypeScript >= 7 (native port) ships no tsserver.js, so typescript-language-server
+    -- cannot use it. Those projects use the built-in `tsc --lsp --stdio` instead.
+    local ts_filetypes = { "javascript", "javascriptreact", "typescript", "typescriptreact" }
+    local ts_markers = { "package.json", "tsconfig.json", "jsconfig.json", ".git" }
+
+    -- returns the project root and the major version of its local typescript (nil if none)
+    local function ts_project(bufnr)
+      local root = vim.fs.root(bufnr, ts_markers)
+      if not root then return nil, nil end
+      local pkg = vim.fs.find("node_modules/typescript/package.json", { path = root, upward = true })[1]
+      if not pkg then return root, nil end
+      local ok, json = pcall(vim.json.decode, table.concat(vim.fn.readfile(pkg), "\n"))
+      return root, ok and tonumber((json.version or ""):match("^(%d+)")) or nil
+    end
+
     vim.lsp.config('ts_ls', {
       capabilities = capabilities,
-      filetypes = { "javascript", "javascriptreact", "typescript", "typescriptreact" },
-      root_markers = { "package.json", "tsconfig.json", "jsconfig.json", ".git" },
+      filetypes = ts_filetypes,
+      root_dir = function(bufnr, on_dir)
+        local root, major = ts_project(bufnr)
+        if root and (major or 0) < 7 then on_dir(root) end
+      end,
     })
     vim.lsp.enable("ts_ls")
+
+    vim.lsp.config('tsc_native', {
+      capabilities = capabilities,
+      cmd = function(dispatchers, config)
+        local tsc = vim.fs.joinpath(config.root_dir, "node_modules", ".bin", "tsc")
+        return vim.lsp.rpc.start({ tsc, "--lsp", "--stdio" }, dispatchers, { cwd = config.root_dir })
+      end,
+      filetypes = ts_filetypes,
+      root_dir = function(bufnr, on_dir)
+        local root, major = ts_project(bufnr)
+        if root and (major or 0) >= 7 then on_dir(root) end
+      end,
+    })
+    vim.lsp.enable("tsc_native")
 
   end
 }
